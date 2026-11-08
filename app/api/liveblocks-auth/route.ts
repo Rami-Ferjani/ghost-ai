@@ -38,19 +38,19 @@ export async function POST(req: Request) {
   const displayName = clerkUser.fullName ?? clerkUser.firstName ?? clerkUser.lastName ?? "Unknown";
   const avatarUrl = clerkUser.imageUrl ?? "";
 
-  // Step 4: Verify project access
-  const { email } = await getCurrentClerkIdentity();
-  const hasAccess = await hasUserAccessToProject(userId, email, projectId);
-
-  if (!hasAccess) {
-    return Response.json({ error: "Forbidden: no access to this project" }, { status: 403 });
-  }
-
-  // Step 5: Generate deterministic cursor color
-  const cursorColor = generateCursorColor(userId);
-
-  // Step 6: Ensure the room exists (projectId is the room id) and issue the session token
   try {
+    // Step 4: Verify project access (inside the try so a thrown error returns a clean JSON 500, not an unhandled rejection)
+    const { email } = await getCurrentClerkIdentity();
+    const hasAccess = await hasUserAccessToProject(userId, email, projectId);
+
+    if (!hasAccess) {
+      return Response.json({ error: "Forbidden: no access to this project" }, { status: 403 });
+    }
+
+    // Step 5: Generate deterministic cursor color (inside the same try)
+    const cursorColor = generateCursorColor(userId);
+
+    // Step 6: Ensure the room exists (projectId is the room id) and issue the session token
     // @liveblocks/node real API: getOrCreateRoom creates or returns the room (projectId as room id);
     // the room must exist for the session to be issued. The plan's written createRoom({ private, metadata })
     // params do not match CreateRoomOptions; defaultAccesses (RoomPermissions) replaces the invalid `private` field.
