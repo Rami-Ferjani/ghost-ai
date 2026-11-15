@@ -1,0 +1,109 @@
+# Review package: f906565fef3708b671ce8ecef98415c930ae1ad6..f228dbe13c9f27c15613a39a08c64252f87bcaff
+
+## Commits
+f228dbe feat: add Liveblocks authentication route for session token issuance
+
+## Files changed
+ app/api/liveblocks-auth/route.ts | 93 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 93 insertions(+)
+
+## Diff
+diff --git a/app/api/liveblocks-auth/route.ts b/app/api/liveblocks-auth/route.ts
+new file mode 100644
+index 0000000..69f26ab
+--- /dev/null
++++ b/app/api/liveblocks-auth/route.ts
+@@ -0,0 +1,93 @@
++import { auth, clerkClient } from "@clerk/nextjs/server";
++import { getCurrentClerkIdentity, hasUserAccessToProject } from "@/lib/project-access";
++
++export async function POST(req: Request) {
++  // Lazy-import the Liveblocks client so the secret-key-dependent singleton is only
++  // evaluated when a request arrives, not at module-load during build/page-data collection.
++  const { liveblocksClient, generateCursorColor } = await import("@/lib/liveblocks-client");
++  // Step 1: Parse request body
++  let body: unknown;
++  try {
++    body = (await req.json()) as unknown;
++  } catch {
++    return Response.json({ error: "Invalid request body" }, { status: 400 });
++  }
++
++  if (body === null || typeof body !== "object" || Array.isArray(body)) {
++    return Response.json({ error: "Invalid request body" }, { status: 400 });
++  }
++
++  const projectId = (body as { projectId?: string }).projectId;
++  if (!projectId || typeof projectId !== "string") {
++    return Response.json({ error: "projectId is required" }, { status: 400 });
++  }
++
++  // Step 2: Authenticate via Clerk
++  const { isAuthenticated, userId } = await auth();
++  if (!isAuthenticated || !userId) {
++    return Response.json({ error: "Unauthorized" }, { status: 401 });
++  }
++
++  // Step 3: Get Clerk user info for name and avatar
++  const client = await clerkClient();
++  const clerkUser = await client.users.getUser(userId);
++  if (!clerkUser) {
++    return Response.json({ error: "Failed to retrieve user information" }, { status: 500 });
++  }
++
++  const displayName = clerkUser.fullName ?? clerkUser.firstName ?? clerkUser.lastName ?? "Unknown";
++  const avatarUrl = clerkUser.imageUrl ?? "";
++
++  // Step 4: Verify project access
++  const { email } = await getCurrentClerkIdentity();
++  const hasAccess = await hasUserAccessToProject(userId, email, projectId);
++
++  if (!hasAccess) {
++    return Response.json({ error: "Forbidden: no access to this project" }, { status: 403 });
++  }
++
++  // Step 5: Generate deterministic cursor color
++  const cursorColor = generateCursorColor(userId);
++
++  // Step 6: Ensure the room exists (projectId is the room id) and issue the session token
++  try {
++    // @liveblocks/node real API: getOrCreateRoom creates or returns the room (projectId as room id);
++    // the room must exist for the session to be issued. The plan's written createRoom({ private, metadata })
++    // params do not match CreateRoomOptions; defaultAccesses (RoomPermissions) replaces the invalid `private` field.
++    await liveblocksClient.getOrCreateRoom(projectId, {
++      defaultAccesses: ["*:read"],
++      metadata: {
++        projectId,
++        userId,
++        displayName,
++        avatarUrl,
++      },
++    });
++
++    // @liveblocks/node real API: prepareSession prepares a session and authorize() returns the access token (AuthResponse).
++    // The plan's written createSessionToken(room.id, {...}) does not exist; prepareSession + authorize is the real surface.
++    const session = await liveblocksClient.prepareSession(userId, {
++      userInfo: {
++        name: displayName,
++        avatar: avatarUrl,
++        cursorColor,
++      },
++    });
++    const authResponse = await session.authorize();
++    if (authResponse.error) {
++      return Response.json(
++        { error: authResponse.error.message },
++        { status: 500 }
++      );
++    }
++
++    return Response.json(
++      { token: authResponse.body, name: displayName, avatar: avatarUrl, cursorColor },
++      { status: 200 }
++    );
++  } catch (err) {
++    // Handle room creation or token generation failures
++    const errorMessage = err instanceof Error ? err.message : "Failed to create Liveblocks session";
++    return Response.json({ error: errorMessage }, { status: 500 });
++  }
++}
