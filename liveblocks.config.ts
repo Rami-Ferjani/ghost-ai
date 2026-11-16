@@ -1,4 +1,5 @@
 import type { JsonObject, LiveList } from "@liveblocks/client";
+import type { CanvasNode, CanvasEdge } from "@/types/canvas";
 
 // Define Liveblocks types for your application
 // https://liveblocks.io/docs/api-reference/liveblocks-react#Typing-your-data
@@ -11,30 +12,8 @@ declare global {
     };
 
     // The Storage tree for the room
-    Storage: {
-      // Placeholder for future canvas content
-      nodes: LiveList<{ id: string; x: number; y: number; type: string; data: JsonObject }>;
-      edges: LiveList<{ id: string; from: string; to: string; type: string; data: JsonObject }>;
-    };
-
-    // Custom user info set when authenticating
-    UserMeta: {
-      id: string;
-      info: {
-        name: string;
-        avatar: string;
-        cursorColor: string;
-      };
-    };
-
-    // Custom events
-    RoomEvent: {};
-
-    // Custom metadata set on threads
-    ThreadMetadata: {};
-
-    // Custom room info set with resolveRoomsInfo
-    RoomInfo: {};
+    nodes: LiveList<{[key: string]: any}>;
+    edges: LiveList<{[key: string]: any}>;
   }
 }
 
