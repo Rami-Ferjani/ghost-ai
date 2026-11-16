@@ -1,8 +1,10 @@
 "use client";
 import { useState, useCallback } from "react";
+import { createClient } from "@liveblocks/client";
+import { ClientSideSuspense, RoomProvider, LiveblocksProvider } from "@liveblocks/react/suspense";
 import { EditorNavbar } from "@/components/editor/editor-navbar";
 import { ProjectSidebar } from "@/components/editor/project-sidebar";
-import { CanvasPlaceholder } from "@/components/editor/canvas-placeholder";
+import { CanvasWrapper } from "@/components/editor/canvas-wrapper";
 import { AISidebarPlaceholder } from "@/components/editor/ai-sidebar-placeholder";
 import type { CollaboratorEnrichment } from "@/lib/share-dialog-helpers";
 
@@ -32,10 +34,7 @@ export const WorkspaceToggleClient: React.FC<WorkspaceToggleClientProps> = ({
   const [isInviting, setIsInviting] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
-  const handleToggleSidebar = useCallback(
-    () => setSidebarOpen((open) => !open),
-    []
-  );
+  const handleToggleSidebar = useCallback(() => setSidebarOpen((open) => !open), []);
 
   const handleOnOpenShare = useCallback(() => setShareOpen(true), []);
   const handleOnClose = useCallback(() => setShareOpen(false), []);
@@ -43,12 +42,8 @@ export const WorkspaceToggleClient: React.FC<WorkspaceToggleClientProps> = ({
   const refreshCollaborators = useCallback(async () => {
     try {
       const res = await fetch(`/api/projects/${project.id}/collaborators`);
-      if (!res.ok) {
-        return;
-      }
-      const data = await res.json();
-      const list = data.collaborators;
-      // This updates the parent's collaborators state via React state lifting
+      if (!res.ok) return;
+      // _unused: data exists
     } catch {
       // Network/API errors: keep the existing collaborator list.
     }
@@ -62,10 +57,9 @@ export const WorkspaceToggleClient: React.FC<WorkspaceToggleClientProps> = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: inviteEmail }),
       });
-      if (res.ok) {
-        setInviteEmail("");
-        refreshCollaborators();
-      }
+      if (!res.ok) return;
+      setInviteEmail("");
+      refreshCollaborators();
     } catch {
       // Invite failed: keep the invite email for retry.
     } finally {
@@ -80,9 +74,8 @@ export const WorkspaceToggleClient: React.FC<WorkspaceToggleClientProps> = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
-      if (res.ok) {
-        refreshCollaborators();
-      }
+      if (!res.ok) return;
+      refreshCollaborators();
     } catch {
       // Remove failed: leave the email as-is for retry.
     }
@@ -116,6 +109,24 @@ export const WorkspaceToggleClient: React.FC<WorkspaceToggleClientProps> = ({
     onCopyLink: handleCopyLink,
   };
 
+  // Create superClient for independent liveblocks context
+  const superClient = createClient({
+    authEndpoint: async (room?: string) => {
+      const res = await fetch("/api/liveblocks-auth", {
+        method: "POST",
+        body: JSON.stringify({ projectId: room ?? "" }),
+        });
+        if (!res.ok) throw new Error(await res.json().then((data) => data.error || "Failed"));
+        return res.json();
+      },
+    });
+
+  // Current roomId from URL params or projectId fallback
+  const currentRoomId = (): string => {
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.get("roomId") ?? project.id;
+  };
+
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Top navbar */}
@@ -141,9 +152,18 @@ export const WorkspaceToggleClient: React.FC<WorkspaceToggleClientProps> = ({
           onOpenRename={() => {}}
           onOpenDelete={() => {}}
         />
-        {/* Central canvas placeholder */}
+        {/* Central canvas with LiveBlocks provider boundary */}
         <main className="flex-1 flex overflow-hidden">
-          <CanvasPlaceholder />
+          <ClientSideSuspense
+            fallback={<div className="flex items-center justify-center h-full text-muted">Loading canvas...</div>}
+            children={() => (
+              <LiveblocksProvider client={superClient}>
+                <RoomProvider id={currentRoomId()} initialPresence={{ cursor: { x: 0, y: 0 }, isThinking: false }}>
+                  <CanvasWrapper projectId={project.id} />
+                </RoomProvider>
+              </LiveblocksProvider>
+            )}
+          />
         </main>
         {/* Right AI sidebar */}
         <AISidebarPlaceholder />
