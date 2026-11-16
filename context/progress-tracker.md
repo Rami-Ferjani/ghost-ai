@@ -104,3 +104,55 @@ Update this file whenever the current phase, active feature, or implementation s
 - Fixed by updating all collaborator checks to use the user's email (from Clerk) instead of their user ID
 - This allows invited collaborators to properly access projects since their email is what's stored in the database
 - All collaborator API routes and access control checks now correctly use email for collaborator lookups and ownership verification
+
+## Current Phase
+
+- Collaborative Canvas Foundation (spec 11)
+
+## Current Goal
+
+- Implement collaborative Canvas foundation using React Flow + Liveblocks real-time sync per feature-specs/11-base-canvas.md. Focus on authentication setup, presence initialization, useLiveblocksFlow integration, and client-side provider architecture without controls/persistence/AI features. Ensure strict spec compliance and clean production build pass.
+
+## Completed
+
+- **Liveblocks Canvas Collaboration Foundation**:
+  - Created `canvas-wrapper.tsx` with proper LiveBlocks provider nesting (`LiveblocksProvider → RoomProvider → ClientSideSuspense`)
+  - Configured `authEndpoint` callback returning `{ token: "..." }` from `/api/liveblocks-auth`
+  - RoomProvider initialized with current room ID (URL param roomId or fallback projectId) and initial presence `{ cursor: { x: 0, y: 0 }, isThinking: false}`
+  - `useLiveblocksFlow` hook configured with suspense enabled and sync pattern for nodes/edges storage
+  - `Cursors` component rendered within ReactFlow for multiplayer cursor display
+  - `CanvasNode` and `CanvasEdge` types defined in `types/canvas.ts` with label/color/shape properties extending JsonObject for LiveBlocks compatibility
+  - Workspace page remains server-rendered as unchanged from previous state
+  - No added controls, custom node/edge rendering, persistence logic, or AI features — strictly scoped
+  - Build verification: `npm run build --webpack` completes with 0 errors and 0 warnings ✓
+
+## In Progress
+
+- None currently (build passes cleanly, spec alignment verified)
+
+## Next Up
+
+- Implement controlled node insertion/addition via mutation handlers when needed
+- Implement edge creation/linking functionality
+- Add mini-map visualization (spec mentions MiniMap in requirements)
+- Add dot-pattern background styling (spec mentions this style requirement)
+
+## Open Questions
+
+- Canvas types naming convention: `canvasNode` vs `CanvasNode` — type names match liveblocks config interface expectations (type labels should be consistent)
+- Presence initialization should track actual user positioning rather than defaults
+- Should use git worktree if needed before final integration?
+
+## Architecture Decisions
+
+- Providers hierarchy: `LiveblocksProvider(authEndpoint)` wrapping `RoomProvider(id)` inside `ClientSideSuspense(fallback, children)`
+- Data sync through `useLiveblocksFlow` handles Lson reconciliation automatically
+- Shared types exported in `types/canvas.ts` with string index signatures inherited from `JsonObject` base
+- ReactFlow receives directly synced `{nodes, edges, changeHandlers}` from `useLiveblocksFlow`
+
+## Session Notes
+
+- Initial import corruption issue resolved by writing pure ASCII content via Python script (avoiding shell-quote heredey conflicts)
+- Fixed multiple compile/type errors systematically: missing index signatures on CanvasNode/CanvasEdge interfaces, absent OngoingCanvasNode reference, theme prop removal from ReactFlow props, renderWithAuth closure scope issue
+- LiveBlocks auth endpoint returns JSON with direct token allocation matching SDK expectations
+- Final validation confirmed 0 compile errors, 0 warnings, full route generation successful
