@@ -1,6 +1,5 @@
 "use client";
 import { useState, useCallback } from "react";
-import { createClient } from "@liveblocks/client";
 import { ClientSideSuspense, RoomProvider, LiveblocksProvider } from "@liveblocks/react/suspense";
 import { EditorNavbar } from "@/components/editor/editor-navbar";
 import { ProjectSidebar } from "@/components/editor/project-sidebar";
@@ -109,18 +108,6 @@ export const WorkspaceToggleClient: React.FC<WorkspaceToggleClientProps> = ({
     onCopyLink: handleCopyLink,
   };
 
-  // Create superClient for independent liveblocks context
-  const superClient = createClient({
-    authEndpoint: async (room?: string) => {
-      const res = await fetch("/api/liveblocks-auth", {
-        method: "POST",
-        body: JSON.stringify({ projectId: room ?? "" }),
-        });
-        if (!res.ok) throw new Error(await res.json().then((data) => data.error || "Failed"));
-        return res.json();
-      },
-    });
-
   // Current roomId from URL params or projectId fallback
   const currentRoomId = (): string => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -157,7 +144,7 @@ export const WorkspaceToggleClient: React.FC<WorkspaceToggleClientProps> = ({
           <ClientSideSuspense
             fallback={<div className="flex items-center justify-center h-full text-muted">Loading canvas...</div>}
             children={() => (
-              <LiveblocksProvider client={superClient}>
+              <LiveblocksProvider authEndpoint="/api/liveblocks-auth">
                 <RoomProvider id={currentRoomId()} initialPresence={{ cursor: { x: 0, y: 0 }, isThinking: false }}>
                   <CanvasWrapper projectId={project.id} />
                 </RoomProvider>
